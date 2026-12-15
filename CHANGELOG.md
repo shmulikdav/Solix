@@ -15,8 +15,9 @@ of what it did, so a worker that wrote "done, all tests pass" could pass having
 changed nothing. "Checks every result" was a check of the worker's claims.
 
 - **It is shown the change itself:** the diff of the working tree from just
-  before the worker ran to just after. That is only this task's change, even
+  before the task's first attempt to now. That is only this task's change, even
   in a checkout that earlier tasks have already changed, and new files count.
+  On a retry it is the task's whole change, not only what the retry added.
   The worker's report is still shown, labelled as a claim to check.
 - **It may read files and run the project's tests** to decide (those commands
   go through the gate like any other). If the task needed changes and the
@@ -26,6 +27,13 @@ changed nothing. "Checks every result" was a check of the worker's claims.
   checks, its verdict is not accepted and the task is retried. New files alone
   (a test run's output) are only noted on the task's thread.
 - Each task's thread now lists the files the worker changed.
+- **Tried for real before release.** A real Maestro run fixed a real bug and its
+  verifier ran the tests itself and cited them. A scripted worker that claimed
+  "3/3 tests pass" having changed nothing, and one that made only a cosmetic
+  edit, were both rejected by the real verifier, with the reason. The first
+  real run also caught two defects in this change, both fixed with tests: the
+  read-only flag swallowed the verifier's prompt, so every verification
+  failed; and a retry was shown only its own additions.
 
 ## [1.20.6] — 2026-11-21
 

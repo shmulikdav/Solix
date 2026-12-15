@@ -787,9 +787,20 @@ export class Orchestrator {
     // Let the worker know it MAY delegate (only while under the depth cap).
     const delegationNote = delegationPromptNote(task.delegationDepth ?? 0);
     const workerPrompt = `${task.prompt}\n\n=== ACCEPTANCE CRITERIA (you must satisfy these) ===\n${task.acceptanceCriteria}${upstreamBlock}${feedback}${delegationNote}`;
-    // The working tree as it stands before this worker, so the verifier can be
-    // shown exactly what this task changed. (`CLAIM-VERIFIER-SEES-THE-CHANGE`)
-    const before = snapshotWorkTree(cwd);
+    // The working tree before this task's FIRST attempt, so the verifier is
+    // shown everything this task changed. A retry runs in the same checkout,
+    // on top of the earlier attempts' work: diffing from just before the
+    // retry showed the verifier "changed no files" while the fix sat right
+    // there (found by a real Maestro run, 2026-12-15). Stored on the task, so
+    // it survives a restart. (`CLAIM-VERIFIER-SEES-THE-CHANGE`)
+    let before = task.baseTree ?? null;
+    if (!before) {
+      before = snapshotWorkTree(cwd);
+      if (before) {
+        const withBase = updatePlanTask(db, task.id, { baseTree: before });
+        if (withBase) task = withBase;
+      }
+    }
     const run = await runner.runOnce({
       cwd,
       role: 'worker',
