@@ -228,6 +228,7 @@ interface PlanTaskRow {
   order_index: number;
   delegation_depth: number | null;
   isolated: number | null;
+  base_tree: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -262,6 +263,7 @@ function rowToPlanTask(row: PlanTaskRow): PlanTask {
     orderIndex: row.order_index,
     delegationDepth: row.delegation_depth ?? 0,
     isolated: row.isolated === 1,
+    baseTree: row.base_tree ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -367,6 +369,7 @@ export function updatePlanTask(
       | 'lastError'
       | 'resultSummary'
       | 'orderIndex'
+      | 'baseTree'
     >
   >,
 ): PlanTask | null {
@@ -398,6 +401,7 @@ export function updatePlanTask(
   if (patch.resultSummary !== undefined)
     put('result_summary', patch.resultSummary ?? null);
   if (patch.orderIndex !== undefined) put('order_index', patch.orderIndex);
+  if (patch.baseTree !== undefined) put('base_tree', patch.baseTree ?? null);
   if (sets.length === 0) return getPlanTask(db, id);
   put('updated_at', now());
   vals.push(id);

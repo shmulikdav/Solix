@@ -35,6 +35,18 @@ if (args.includes('--help')) {
   process.exit(0);
 }
 
+// Parse like the real claude where it matters. `--disallowedTools` is
+// variadic, so as a separate argument it swallows what follows, the prompt
+// included, and claude refuses to run. This stand-in used to accept it, which
+// let a broken verifier through every test (2026-12-15).
+if (args.includes('--disallowedTools') || args.includes('--disallowed-tools')) {
+  process.stderr.write(
+    'the prompt was read as a value of --disallowedTools, not as a prompt\n' +
+      'Error: Input must be provided either through stdin or as a prompt argument when using --print\n',
+  );
+  process.exit(1);
+}
+
 // Record what we were actually invoked with, for the test's assertions.
 if (process.env.STUB_PROBE_FILE) {
   writeFileSync(

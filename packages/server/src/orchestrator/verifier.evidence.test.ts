@@ -34,6 +34,8 @@ class ScriptedRunner implements SessionRunner {
   constructor(
     private worker: (opts: RunOnceOpts) => string,
     private verifier: (opts: RunOnceOpts) => void = () => {},
+    /** Verdicts in order; once used up, every verdict passes. */
+    private verdicts: boolean[] = [],
   ) {}
   async runOnce(opts: RunOnceOpts): Promise<RunOnceResult> {
     if (opts.role === 'worker') return { ok: true, output: this.worker(opts) };
@@ -41,7 +43,8 @@ class ScriptedRunner implements SessionRunner {
       this.verifierPrompts.push(opts.prompt);
       this.verifierOpts.push(opts);
       this.verifier(opts);
-      return { ok: true, output: JSON.stringify({ pass: true, reason: 'ok' }) };
+      const pass = this.verdicts.shift() ?? true;
+      return { ok: true, output: JSON.stringify({ pass, reason: pass ? 'ok' : 'not yet' }) };
     }
     return { ok: true, output: '{}' };
   }
@@ -149,6 +152,32 @@ describe('CLAIM-VERIFIER-SEES-THE-CHANGE: the verifier is shown what the task ch
     expect(second).not.toContain('a.txt');
   });
 
+  it("a retry is judged on the task's whole change, not only what that attempt added", async () => {
+    // Found by the first real Maestro run of this change: attempt 1 fixed the
+    // file and was rejected; attempt 2 found the fix already there, changed
+    // nothing, and its verifier was told "the task changed no files".
+    const db = resetDbForTests();
+    const runner = new ScriptedRunner(
+      (o) => {
+        if (!o.prompt.includes('PREVIOUS ATTEMPT')) writeFileSync(join(o.cwd, 'login.ts'), 'fixed\n');
+        return 'ok';
+      },
+      () => {},
+      [false],
+    );
+    const plan = seedPlan(db);
+    const t = task(db, plan.id, 'Build form');
+
+    await orchestrator(db, runner).advance(plan.id);
+
+    expect(runner.verifierPrompts).toHaveLength(2);
+    const retry = runner.verifierPrompts[1]!;
+    expect(retry).toContain('A login.ts');
+    expect(retry).toContain('+fixed');
+    expect(retry).not.toContain('THE TASK CHANGED NO FILES');
+    expect(getPlanTask(db, t.id)!.baseTree).toMatch(/^[0-9a-f]{40}$/);
+  });
+
   it('says so when there is no git repository to diff', async () => {
     const db = resetDbForTests();
     const plain = mkdtempSync(join(tmpdir(), 'verify-plain-'));
@@ -235,15 +264,16 @@ describe('CLAIM-VERIFIER-SEES-THE-CHANGE: the verifier judges, it does not edit'
 
     const caps = { sessionId: true, jsonOutput: true, disallowedTools: true };
     const verifierArgs = buildPrintArgs({ prompt: 'p', readOnly: true }, caps);
-    expect(verifierArgs).toEqual(
-      expect.arrayContaining(['--disallowedTools', READ_ONLY_DISALLOWED_TOOLS.join(',')]),
-    );
+    // One argument: the flag is variadic in claude, so a separate value would
+    // swallow the prompt that follows it.
+    expect(verifierArgs).toContain(`--disallowedTools=${READ_ONLY_DISALLOWED_TOOLS.join(',')}`);
+    expect(verifierArgs.at(-1)).toBe('p');
     expect(READ_ONLY_DISALLOWED_TOOLS).toEqual(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
-    expect(buildPrintArgs({ prompt: 'p' }, caps)).not.toContain('--disallowedTools');
+    expect(buildPrintArgs({ prompt: 'p' }, caps).join(' ')).not.toContain('--disallowedTools');
     // An older claude without the flag gets plain args (the orchestrator's
     // after-the-fact check still catches an edit).
     expect(
-      buildPrintArgs({ prompt: 'p', readOnly: true }, { ...caps, disallowedTools: false }),
+      buildPrintArgs({ prompt: 'p', readOnly: true }, { ...caps, disallowedTools: false }).join(' '),
     ).not.toContain('--disallowedTools');
   });
 });

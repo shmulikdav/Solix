@@ -324,6 +324,10 @@ export interface PlanTask {
    *  git worktree, because it has no dependencies and touches a disjoint set of
    *  files. Default false → the task runs serially in the plan's checkout. */
   isolated?: boolean;
+  /** The working tree as it stood before this task's first attempt, as a git
+   *  tree id. Every attempt is verified against it, so a retry is judged on the
+   *  task's whole change, not only what that attempt added on top. */
+  baseTree?: string;
   /** How many delegation hops produced this task (0 = from the original plan).
    *  A worker may propose subtasks (P2 #8); each inherits parent depth + 1, and
    *  the orchestrator refuses to expand past a hard depth cap. */

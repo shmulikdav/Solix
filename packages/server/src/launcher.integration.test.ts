@@ -122,11 +122,13 @@ describe('Launcher.runOnce against a real stand-in process', () => {
   // edit it. Through the real capability probe and a real child process.
   it('a read-only run reaches the child with the file-writing tools disallowed; a normal run does not', async () => {
     delete process.env.STUB_MODE;
-    await launcher.runOnce({ cwd: workdir, prompt: 'verify', contain: true, readOnly: true });
+    const run = await launcher.runOnce({ cwd: workdir, prompt: 'verify', contain: true, readOnly: true });
+    // It actually ran: the stand-in refuses the variadic two-argument form the
+    // way claude does, which is what broke every real verification once.
+    expect(run.ok).toBe(true);
     const verifier = JSON.parse(readFileSync(probeFile, 'utf8')) as Probe;
-    const i = verifier.args.indexOf('--disallowedTools');
-    expect(i).toBeGreaterThan(-1);
-    expect(verifier.args[i + 1]).toBe('Write,Edit,MultiEdit,NotebookEdit');
+    expect(verifier.args).toContain('--disallowedTools=Write,Edit,MultiEdit,NotebookEdit');
+    expect(verifier.args.at(-1)).toBe('verify');
 
     await launcher.runOnce({ cwd: workdir, prompt: 'build', contain: true });
     const worker = JSON.parse(readFileSync(probeFile, 'utf8')) as Probe;

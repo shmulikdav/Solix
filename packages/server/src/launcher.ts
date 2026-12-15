@@ -310,8 +310,14 @@ export function buildPrintArgs(
   // it is judging. The orchestrator also fails any verification during which
   // the working tree changed, so an older claude without the flag is still
   // caught, just later.
+  // One argument, `--flag=value`, never two: the flag is variadic in claude's
+  // parser, so `--disallowedTools Write,Edit <prompt>` swallows the prompt as
+  // a tool name and claude exits with no prompt. That shipped in the first
+  // version of this change and failed every verification of a real Maestro
+  // run (2026-12-15); a stand-in binary that did not parse like claude let it
+  // through the tests.
   if (opts.readOnly && caps.disallowedTools) {
-    args.push('--disallowedTools', READ_ONLY_DISALLOWED_TOOLS.join(','));
+    args.push(`--disallowedTools=${READ_ONLY_DISALLOWED_TOOLS.join(',')}`);
   }
   args.push(opts.prompt);
   return args;

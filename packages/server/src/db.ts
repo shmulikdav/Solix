@@ -493,6 +493,9 @@ function applySchema(db: DB): void {
   ensureColumn(db, 'plan_tasks', 'delegation_depth', 'delegation_depth INTEGER NOT NULL DEFAULT 0');
   // 1.20 — a task the planner marks safe to run concurrently in its own worktree.
   ensureColumn(db, 'plan_tasks', 'isolated', 'isolated INTEGER NOT NULL DEFAULT 0');
+  // 1.20.7 — the working tree before a task's first attempt (a git tree id),
+  // so every attempt is verified against the task's whole change.
+  ensureColumn(db, 'plan_tasks', 'base_tree', 'base_tree TEXT');
   // Build-studio (Phase 5): user-created projects are durable + owned by Solix,
   // distinct from auto-observed ones; `template` records how to scaffold/preview.
   ensureColumn(db, 'projects', 'managed', 'managed INTEGER NOT NULL DEFAULT 0');
