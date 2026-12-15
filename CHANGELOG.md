@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.20.7] — 2026-12-15
+
 ### Maestro's verifier checks the work, not the worker's account of it
 
 Each Maestro task is checked by a second agent before it counts as done. That
