@@ -352,6 +352,7 @@ export type ThreadAuthor = 'system' | 'worker' | 'verifier' | 'human';
  *  - aborted: an operator stopped the run
  *  - comment: a human note on the task
  *  - follow_up: a human comment promoted into a follow-up task (P1 #4)
+ *  - verifier_changed_files: files changed while the verifier was checking
  */
 export type ThreadEntryKind =
   | 'dispatched'
@@ -362,6 +363,7 @@ export type ThreadEntryKind =
   | 'aborted'
   | 'comment'
   | 'follow_up'
+  | 'verifier_changed_files'
   | string;
 
 export interface TaskThreadEntry {

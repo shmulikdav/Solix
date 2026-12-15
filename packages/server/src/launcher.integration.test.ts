@@ -118,6 +118,21 @@ describe('Launcher.runOnce against a real stand-in process', () => {
     expect(probe.env.AMBIENT_NOT_GRANTED).toBeNull();
   });
 
+  // CLAIM-VERIFIER-SEES-THE-CHANGE: a verifier judges a change, it must not
+  // edit it. Through the real capability probe and a real child process.
+  it('a read-only run reaches the child with the file-writing tools disallowed; a normal run does not', async () => {
+    delete process.env.STUB_MODE;
+    await launcher.runOnce({ cwd: workdir, prompt: 'verify', contain: true, readOnly: true });
+    const verifier = JSON.parse(readFileSync(probeFile, 'utf8')) as Probe;
+    const i = verifier.args.indexOf('--disallowedTools');
+    expect(i).toBeGreaterThan(-1);
+    expect(verifier.args[i + 1]).toBe('Write,Edit,MultiEdit,NotebookEdit');
+
+    await launcher.runOnce({ cwd: workdir, prompt: 'build', contain: true });
+    const worker = JSON.parse(readFileSync(probeFile, 'utf8')) as Probe;
+    expect(worker.args).not.toContain('--disallowedTools');
+  });
+
   it('maps an is_error envelope to a failed run', async () => {
     process.env.STUB_MODE = 'error_envelope';
     const run = await launcher.runOnce({ cwd: workdir, prompt: 'p', contain: true });

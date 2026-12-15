@@ -263,8 +263,8 @@ export function resolveAgentBin(runtime: 'claude' | 'codex' = 'claude'): string 
  * correlation → containment) and `--output-format` (accurate per-run cost) are
  * both long-standing Claude Code flags, but we don't assume.
  */
-let claudeCapsCache: { sessionId: boolean; jsonOutput: boolean } | null = null;
-function claudeCaps(): { sessionId: boolean; jsonOutput: boolean } {
+let claudeCapsCache: { sessionId: boolean; jsonOutput: boolean; disallowedTools: boolean } | null = null;
+function claudeCaps(): { sessionId: boolean; jsonOutput: boolean; disallowedTools: boolean } {
   if (claudeCapsCache) return claudeCapsCache;
   let help = '';
   try {
@@ -279,6 +279,7 @@ function claudeCaps(): { sessionId: boolean; jsonOutput: boolean } {
   claudeCapsCache = {
     sessionId: help.includes('--session-id'),
     jsonOutput: help.includes('--output-format'),
+    disallowedTools: help.includes('--disallowedTools'),
   };
   return claudeCapsCache;
 }
@@ -296,8 +297,8 @@ export function resetAgentCapsForTests(): void {
  *  correlation/cost wiring — `--session-id`, `--output-format json` — is
  *  unit-testable without spawning. Flags are gated on the probed capabilities. */
 export function buildPrintArgs(
-  opts: { model?: string; sessionId?: string; prompt: string },
-  caps: { sessionId: boolean; jsonOutput: boolean },
+  opts: { model?: string; sessionId?: string; prompt: string; readOnly?: boolean },
+  caps: { sessionId: boolean; jsonOutput: boolean; disallowedTools?: boolean },
 ): string[] {
   const args = ['--print'];
   if (caps.jsonOutput) args.push('--output-format', 'json');
@@ -305,9 +306,19 @@ export function buildPrintArgs(
   if (opts.sessionId && caps.sessionId) {
     args.push('--session-id', opts.sessionId);
   }
+  // A verifier reads the change and may run the tests; it must not edit what
+  // it is judging. The orchestrator also fails any verification during which
+  // the working tree changed, so an older claude without the flag is still
+  // caught, just later.
+  if (opts.readOnly && caps.disallowedTools) {
+    args.push('--disallowedTools', READ_ONLY_DISALLOWED_TOOLS.join(','));
+  }
   args.push(opts.prompt);
   return args;
 }
+
+/** The file-writing tools a read-only run may not use. */
+export const READ_ONLY_DISALLOWED_TOOLS = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'];
 
 /** Build the `codex exec` argv (Layer B: dispatch a Codex worker). Pure
  *  (caps injected) so it's unit-testable without the Codex CLI. `--json`
@@ -1194,6 +1205,8 @@ export class Launcher {
     env?: Record<string, string>;
     /** Agent runtime to run ('claude' default, 'codex'). */
     runtime?: 'claude' | 'codex';
+    /** No file-writing tools (a verifier judging a change). */
+    readOnly?: boolean;
   }): Promise<{ ok: boolean; output: string; error?: string; costUsd?: number }> {
     return new Promise((resolve) => {
       // Honor an already-aborted signal before spawning anything.
@@ -1225,7 +1238,7 @@ export class Launcher {
         const caps = claudeCaps();
         bin = resolveAgentBin('claude');
         args = buildPrintArgs(
-          { model: opts.model, sessionId: opts.sessionId, prompt: opts.prompt },
+          { model: opts.model, sessionId: opts.sessionId, prompt: opts.prompt, readOnly: opts.readOnly },
           caps,
         );
         useJson = caps.jsonOutput;

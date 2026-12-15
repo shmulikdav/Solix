@@ -1391,6 +1391,7 @@ const THREAD_KIND_META: Record<
   completed: { icon: '✓', color: 'text-solix-ok', label: 'Verified' },
   retry: { icon: '↻', color: 'text-solix-warn', label: 'Retry' },
   escalated: { icon: '⚠', color: 'text-solix-danger', label: 'Escalated' },
+  verifier_changed_files: { icon: '⚠', color: 'text-solix-warn', label: 'Verifier changed files' },
   aborted: { icon: '■', color: 'text-slate-400', label: 'Aborted' },
   comment: { icon: '🗨', color: 'text-amber-200', label: 'You' },
   follow_up: { icon: '＋', color: 'text-amber-300', label: 'Follow-up' },
