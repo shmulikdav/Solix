@@ -1,5 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { PlanReview, PlanReviewFile } from '@solix/shared';
 
 /**
@@ -129,6 +131,67 @@ export function buildPlanReview(cwd: string, baseRef?: string): PlanReview {
     diff,
     truncated,
   };
+}
+
+/**
+ * A snapshot of everything in a working tree — tracked changes and new
+ * untracked files alike, minus what `.gitignore` excludes — as a git tree id.
+ *
+ * Written through a throwaway index (`GIT_INDEX_FILE`), so the repository's
+ * real index, its refs and every file on disk are left exactly as they were.
+ * The only side effect is loose blob/tree objects in `.git/objects`, which git
+ * garbage-collects. Null when `cwd` is not a repository, or git fails.
+ *
+ * Two snapshots around one task give exactly that task's changes, even in a
+ * checkout that earlier tasks have already left uncommitted work in — which a
+ * diff against HEAD or the plan's base cannot separate.
+ */
+export function snapshotWorkTree(cwd: string): string | null {
+  if (!isRepo(cwd)) return null;
+  const dir = mkdtempSync(join(tmpdir(), 'solix-snap-'));
+  const tempIndex = join(dir, 'index');
+  const env = { ...process.env, GIT_INDEX_FILE: tempIndex };
+  try {
+    // Start from a copy of the real index, so git reuses its cached file
+    // stats and hashes only what changed. An empty index re-hashes every
+    // file in the repository on every snapshot.
+    const real = git(cwd, ['rev-parse', '--path-format=absolute', '--git-path', 'index']);
+    const realIndex = real.out.trim();
+    if (real.ok && realIndex && existsSync(realIndex)) copyFileSync(realIndex, tempIndex);
+    const add = spawnSync('git', ['add', '-A', '--', '.'], { cwd, env, encoding: 'utf8' });
+    if (add.status !== 0) return null;
+    const tree = spawnSync('git', ['write-tree'], { cwd, env, encoding: 'utf8' });
+    if (tree.status !== 0) return null;
+    return (tree.stdout ?? '').trim() || null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+export interface SnapshotDiff {
+  /** Paths that changed, with git's status letter (A, M, D, R…). */
+  files: { status: string; path: string }[];
+  /** Unified diff, cut at `maxBytes`. */
+  diff: string;
+  truncated: boolean;
+}
+
+/** The difference between two snapshots from `snapshotWorkTree`. */
+export function diffSnapshots(
+  cwd: string,
+  before: string,
+  after: string,
+  maxBytes = MAX_DIFF_BYTES,
+): SnapshotDiff {
+  const files: SnapshotDiff['files'] = [];
+  for (const line of git(cwd, ['diff', '--name-status', before, after]).out.split('\n')) {
+    const m = /^([A-Z])\d*\t(.+)$/.exec(line.trim());
+    if (m) files.push({ status: m[1]!, path: m[2]!.replace(/\t/, ' → ') });
+  }
+  let diff = git(cwd, ['diff', before, after]).out;
+  const truncated = diff.length > maxBytes;
+  if (truncated) diff = diff.slice(0, maxBytes);
+  return { files, diff, truncated };
 }
 
 function gitRefExists(cwd: string, ref: string): boolean {

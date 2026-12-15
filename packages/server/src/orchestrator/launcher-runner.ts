@@ -25,6 +25,8 @@ export class LauncherSessionRunner implements SessionRunner {
       signal: opts.signal,
       // Workers/verifiers run autonomously → contained (env-scrubbed) by default.
       contain: opts.role === 'worker' || opts.role === 'verifier',
+      // A verifier judges the change; it may read and run tests, never edit.
+      readOnly: opts.role === 'verifier',
       // Deterministic id → claude runs under it, so its hooks enrich the
       // pre-created plan-linked row (containment role lookup + visualization).
       sessionId: opts.sessionId,

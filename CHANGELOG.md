@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Maestro's verifier checks the work, not the worker's account of it
+
+Each Maestro task is checked by a second agent before it counts as done. That
+verifier was told "Do not run any tools" and shown only the worker's own report
+of what it did, so a worker that wrote "done, all tests pass" could pass having
+changed nothing. "Checks every result" was a check of the worker's claims.
+
+- **It is shown the change itself:** the diff of the working tree from just
+  before the worker ran to just after. That is only this task's change, even
+  in a checkout that earlier tasks have already changed, and new files count.
+  The worker's report is still shown, labelled as a claim to check.
+- **It may read files and run the project's tests** to decide (those commands
+  go through the gate like any other). If the task needed changes and the
+  diff doesn't have them, it fails.
+- **It may not edit what it judges.** It runs without the file-writing tools
+  where `claude` supports that, and if a file is modified or deleted while it
+  checks, its verdict is not accepted and the task is retried. New files alone
+  (a test run's output) are only noted on the task's thread.
+- Each task's thread now lists the files the worker changed.
+
 ## [1.20.6] — 2026-11-21
 
 ### The advisors work on your project, not on Solix's

@@ -29,6 +29,7 @@ if (args.includes('--help')) {
       '  --output-format <fmt>   Output format (text, json, stream-json)',
       '  --session-id <uuid>     Use a specific session ID',
       '  --model <model>         Model for the session',
+      '  --disallowedTools, --disallowed-tools <tools...>  Tools to deny',
     ].join('\n') + '\n',
   );
   process.exit(0);
