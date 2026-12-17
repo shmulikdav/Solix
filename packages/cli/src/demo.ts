@@ -16,6 +16,7 @@ import { costForUsage, totalTokens, type TokenUsage } from '@solix/shared';
 // Configuration
 // ---------------------------------------------------------------------------
 
+import { heldCallsFor, mayRaiseDecision, nextHeldCall } from './demoDecisions.js';
 const SOLIX_HOME = process.env.SOLIX_HOME ?? join(homedir(), '.solix');
 const DEMO_DB_PATH = join(SOLIX_HOME, 'demo.db');
 const DEMO_PID_PATH = join(SOLIX_HOME, 'demo.pid');
@@ -440,6 +441,9 @@ interface SeededSession {
 interface SeedState {
   sessions: SeededSession[];
   advisorIds: string[];
+  /** Sessions the seed put a budget cap on: each can add a budget hold to
+   *  the Decisions badge, so they count toward the demo's ceiling. */
+  budgetCaps: number;
 }
 
 const PROJECTS = [
@@ -654,6 +658,9 @@ async function richSeed(base: string, demoRootCwd: string): Promise<SeedState> {
       });
     }
     if (s.status === 'awaiting_permission') {
+      // What an agent on this project would plausibly stop and ask for. The
+      // first of its list, so the seeded galaxy stays the same every run.
+      const held = heldCallsFor(s.projectName)[0]!;
       await event(base, {
         event: 'notification',
         pid: s.pid,
@@ -661,9 +668,9 @@ async function richSeed(base: string, demoRootCwd: string): Promise<SeedState> {
         ts: ts(),
         payload: {
           session_id: s.id,
-          tool_name: 'Bash',
-          tool_input: { command: 'git push origin main' },
-          message: 'Permission for git push',
+          tool_name: held.tool,
+          tool_input: { command: held.command },
+          message: held.message,
         },
       });
     }
@@ -766,7 +773,7 @@ async function richSeed(base: string, demoRootCwd: string): Promise<SeedState> {
     process.exitCode = 1;
   }
 
-  return { sessions, advisorIds: advisors.map((a) => a.id) };
+  return { sessions, advisorIds: advisors.map((a) => a.id), budgetCaps: caps };
 }
 
 // ---------------------------------------------------------------------------
@@ -774,6 +781,49 @@ async function richSeed(base: string, demoRootCwd: string): Promise<SeedState> {
 // ---------------------------------------------------------------------------
 
 type Disposer = () => void;
+
+/**
+ * One ticker beat's held command, if there is room for one.
+ *
+ * Asks the server what is already waiting rather than counting locally: a
+ * person answering cards in the browser frees room, and a count kept here
+ * would never know. Returns what it raised, or why it raised nothing.
+ */
+export async function raiseHeldCall(
+  base: string,
+  s: Pick<SeededSession, 'id' | 'pid' | 'cwd' | 'projectName'>,
+  budgetCaps: number,
+  pick: <T>(xs: readonly T[]) => T,
+): Promise<{ raised: string } | { skipped: 'at-cap' | 'unknown-count' | 'all-waiting' }> {
+  let pending: { sessionId: string; args?: { command?: unknown } }[];
+  try {
+    const res = await fetch(`${base}/api/decisions/pending`);
+    if (!res.ok) return { skipped: 'unknown-count' };
+    pending = (await res.json()) as typeof pending;
+  } catch {
+    // Not knowing the count is not permission to grow it.
+    return { skipped: 'unknown-count' };
+  }
+  if (!mayRaiseDecision(pending.length, budgetCaps)) return { skipped: 'at-cap' };
+  const waiting = pending
+    .filter((p) => p.sessionId === s.id && typeof p.args?.command === 'string')
+    .map((p) => p.args!.command as string);
+  const held = nextHeldCall(s.projectName, waiting, pick);
+  if (!held) return { skipped: 'all-waiting' };
+  await postEvent(base, {
+    event: 'notification',
+    pid: s.pid,
+    cwd: s.cwd,
+    ts: ts(),
+    payload: {
+      session_id: s.id,
+      tool_name: held.tool,
+      tool_input: { command: held.command },
+      message: held.message,
+    },
+  });
+  return { raised: held.command };
+}
 
 function startTicker(base: string, state: SeedState): Disposer {
   const intervals: ReturnType<typeof setInterval>[] = [];
@@ -893,18 +943,7 @@ function startTicker(base: string, state: SeedState): Disposer {
       if (actives.length === 0) return;
       const s = byId.get(randomChoice(actives));
       if (!s) return;
-      void postEvent(base, {
-        event: 'notification',
-        pid: s.pid,
-        cwd: s.cwd,
-        ts: ts(),
-        payload: {
-          session_id: s.id,
-          tool_name: 'Bash',
-          tool_input: { command: 'rm -rf node_modules' },
-          message: 'Permission for destructive shell command',
-        },
-      });
+      void raiseHeldCall(base, s, state.budgetCaps, randomChoice);
     }, TICKER_PERMISSION_MS),
   );
 

@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.20.7] — 2026-12-15
+## [1.20.7] — 2026-12-17
+
+### `solix demo` decisions look like real work, and stop at 35
+
+- **Each project's agents ask for what that project would.** The
+  infrastructure agent wants `terraform apply`, the data pipeline one wants to
+  drop a staging table, the design system wants `npm publish`. Before, every
+  held command was `git push origin main` or `rm -rf node_modules`, whatever
+  the project. Each one is checked against the real rules engine with the
+  default rules: it would really be held, not refused or auto-allowed.
+- **The Decisions count stops at 35.** The demo raised a new held command
+  every 75 seconds and nothing answered them, so a demo left open ran into the
+  thousands. It now asks the server what is waiting before raising another,
+  counts budget holds too, and never repeats a command already waiting on the
+  same agent. Answering cards in the browser makes room again.
+
 
 ### Maestro's verifier checks the work, not the worker's account of it
 

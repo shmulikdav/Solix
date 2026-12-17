@@ -332,6 +332,12 @@
       "claim": "A Maestro task is verified against the change it actually made: the verifier is shown the diff of the working tree from just before the task's first attempt to now (only that task's change, even in a checkout earlier tasks changed, and its whole change on a retry), is told the worker's report is a claim to check, and may read files and run tests. It is launched without the file-writing tools where `claude` supports that, and if a file is modified or deleted while it checks, its verdict is not accepted.",
       "publishedIn": "Maestro (\"checks every result\"), the site's hero, the README",
       "heldBy": "packages/server/src/orchestrator/verifier.evidence.test.ts"
+    },
+    {
+      "id": "CLAIM-DEMO-DECISIONS-CAPPED",
+      "claim": "`solix demo` never shows more than 35 decisions (held commands plus budget holds): the ticker asks the server what is waiting before raising another, raises nothing when it cannot tell, and never repeats a command already waiting on the same agent. Every held command it raises belongs to its project and is one the gate would really hold with the default rules: not denylisted, not auto-allowed.",
+      "publishedIn": "`solix demo`, the Decisions queue",
+      "heldBy": "packages/cli/src/demoDecisions.test.ts"
     }
   ]
 }
